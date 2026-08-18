@@ -1,0 +1,155 @@
+# RUN: llc -run-pass=cfguard-longjmp -mtriple=x86_64-pc-windows-msvc -o - %s | FileCheck %s
+# RUN: llc -passes=cfguard-longjmp -mtriple=x86_64-pc-windows-msvc -o - %s | FileCheck %s
+# CHECK-LABEL: name: func_cf_setjmp
+# CHECK: CALL64pcrel32 @_setjmp
+# CHECK-SAME: post-instr-symbol <mcsymbol $cfgsj_func_cf_setjmp0>
+--- |
+  ; ModuleID = 'llvm/test/CodeGen/X86/cfguard-checks.ll'
+  source_filename = "llvm/test/CodeGen/X86/cfguard-checks.ll"
+  target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+  target triple = "x86_64-pc-windows-msvc"
+
+  %struct._SETJMP_FLOAT128 = type { [2 x i64] }
+
+  @buf1 = internal global [16 x %struct._SETJMP_FLOAT128] zeroinitializer, align 16
+  @__guard_dispatch_icall_fptr = external dso_local global ptr
+
+  declare i32 @target_func()
+
+  define i32 @func_cf_setjmp() {
+    %1 = alloca i32, align 4
+    %2 = alloca i32, align 4
+    store i32 0, ptr %1, align 4
+    store i32 -1, ptr %2, align 4
+    %3 = call ptr @llvm.frameaddress.p0(i32 0)
+    %4 = call i32 @_setjmp(ptr @buf1, ptr %3) #1
+    %5 = call ptr @llvm.frameaddress.p0(i32 0)
+    %6 = call i32 @_setjmp(ptr @buf1, ptr %5) #1
+    store i32 1, ptr %2, align 4
+    %7 = load i32, ptr %2, align 4
+    ret i32 %7
+  }
+
+  ; Function Attrs: returns_twice
+  declare dso_local i32 @_setjmp(ptr, ptr) #1
+
+  ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(none)
+  declare ptr @llvm.frameaddress.p0(i32 immarg) #2
+
+  attributes #0 = { noinline optnone }
+  attributes #1 = { returns_twice }
+  attributes #2 = { nocallback nofree nosync nounwind willreturn memory(none) }
+  attributes #3 = { "guard_nocf" }
+
+  !llvm.module.flags = !{!0}
+
+  !0 = !{i32 2, !"cfguard", i32 2}
+...
+---
+name:            func_cf_setjmp
+alignment:       1
+exposesReturnsTwice: true
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       true
+noPhis:          true
+isSSA:           false
+noVRegs:         true
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: false
+hasEHScopes:     false
+hasEHFunclets:   false
+isOutlined:      false
+debugInstrRef:   true
+failsVerification: false
+tracksDebugUserValues: true
+registers:       []
+liveins:         []
+frameInfo:
+  isFrameAddressTaken: true
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       72
+  offsetAdjustment: -72
+  maxAlignment:    8
+  adjustsStack:    true
+  hasCalls:        true
+  framePointerPolicy: none
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 32
+  cvBytesOfCalleeSavedRegisters: 16
+  hasOpaqueSPAdjustment: false
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: true
+  localFrameSize:  0
+fixedStack:
+  - { id: 0, type: spill-slot, offset: -32, size: 8, alignment: 16, stack-id: default,
+      callee-saved-register: '$rdi', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+  - { id: 1, type: spill-slot, offset: -24, size: 8, alignment: 8, stack-id: default,
+      callee-saved-register: '$rsi', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+  - { id: 2, type: spill-slot, offset: -16, size: 8, alignment: 16, stack-id: default,
+      callee-saved-register: '', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+  - { id: 3, type: default, offset: 0, size: 8, alignment: 16, stack-id: default,
+      isImmutable: false, isAliased: false, callee-saved-register: '',
+      callee-saved-restored: true, debug-info-variable: '', debug-info-expression: '',
+      debug-info-location: '' }
+stack:
+  - { id: 0, name: '', type: default, offset: -40, size: 4, alignment: 4,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+  - { id: 1, name: '', type: default, offset: -36, size: 4, alignment: 4,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $rsi, $rdi
+
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    frame-setup PUSH64r killed $rsi, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 60
+    frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 55
+    $rsp = frame-setup SUB64ri32 $rsp, 48, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 48
+    $rbp = LEA64r $rsp, 1, $noreg, 48, $noreg
+    frame-setup SEH_SetFrame 52, 48
+    frame-setup SEH_EndPrologue
+    MOV32mi $rbp, 1, $noreg, -8, $noreg, 0 :: (store (s32) into %ir.1)
+    MOV32mi $rbp, 1, $noreg, -4, $noreg, -1 :: (store (s32) into %ir.2)
+    renamable $rsi = LEA64r $rip, 1, $noreg, @buf1, $noreg
+    renamable $rdi = LEA64r $rbp, 1, $noreg, -48, $noreg
+    $rcx = MOV64rr $rsi
+    $rdx = MOV64rr $rdi
+    CALL64pcrel32 @_setjmp, csr_win64, implicit $rsp, implicit $ssp, implicit $rcx, implicit $rdx, implicit-def $rsp, implicit-def $ssp, implicit-def dead $eax
+    $rcx = MOV64rr killed $rsi
+    $rdx = MOV64rr killed $rdi
+    CALL64pcrel32 @_setjmp, csr_win64, implicit $rsp, implicit $ssp, implicit $rcx, implicit $rdx, implicit-def $rsp, implicit-def $ssp, implicit-def dead $eax
+    MOV32mi $rbp, 1, $noreg, -4, $noreg, 1 :: (store (s32) into %ir.2)
+    $eax = MOV32ri 1
+    SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 48, implicit-def dead $eflags
+    $rdi = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    $rsi = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    SEH_EndEpilogue
+    RET64 killed $eax
+...
