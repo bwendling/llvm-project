@@ -1,0 +1,213 @@
+# RUN: llc -run-pass=lrshrink -mtriple=x86_64-unknown-unknown -mcpu=haswell -o - %s | FileCheck %s
+# RUN: llc -passes=lrshrink -mtriple=x86_64-unknown-unknown -mcpu=haswell -o - %s | FileCheck %s
+# CHECK-LABEL: name: test
+# CHECK: ADD64rr
+--- |
+  ; ModuleID = '<stdin>'
+  source_filename = "<stdin>"
+  target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+  target triple = "x86_64-unknown-unknown"
+
+  define i64 @test(i1 %a, i64 %r1, i64 %r2, i64 %s1, i64 %s2, i64 %t1, i64 %t2) #0 {
+  entry:
+    br i1 %a, label %then, label %else
+
+  then:                                             ; preds = %entry
+    br label %else
+
+  else:                                             ; preds = %then, %entry
+    %0 = phi i64 [ 4, %entry ], [ 10, %then ]
+    %r = phi i64 [ %r1, %entry ], [ %r2, %then ]
+    %s = phi i64 [ %s1, %entry ], [ %s2, %then ]
+    %t = phi i64 [ %t1, %entry ], [ %t2, %then ]
+    %1 = tail call i32 @_Z3foov()
+    %2 = zext i32 %1 to i64
+    %3 = tail call i32 @_Z3foov()
+    %4 = zext i32 %3 to i64
+    %5 = tail call i32 @_Z3foov()
+    %6 = zext i32 %5 to i64
+    %7 = add nuw nsw i64 %0, %r
+      #dbg_value(i64 %7, !4, !DIExpression(), !8)
+    %8 = add nuw nsw i64 %2, %7
+    %9 = add nuw nsw i64 %4, %8
+    %10 = add nuw nsw i64 %6, %9
+    %11 = add nuw nsw i64 %s, %t
+      #dbg_value(i64 %11, !4, !DIExpression(), !8)
+    %12 = add nuw nsw i64 %10, %11
+    ret i64 %12
+  }
+
+  declare i32 @_Z3foov() #0
+
+  attributes #0 = { "target-cpu"="haswell" }
+
+  !llvm.dbg.cu = !{!0}
+  !llvm.module.flags = !{!2, !3}
+
+  !0 = distinct !DICompileUnit(language: DW_LANG_C_plus_plus, file: !1, isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
+  !1 = !DIFile(filename: "a.c", directory: "./")
+  !2 = !{i32 2, !"Dwarf Version", i32 4}
+  !3 = !{i32 2, !"Debug Info Version", i32 3}
+  !4 = !DILocalVariable(name: "x", scope: !5)
+  !5 = distinct !DISubprogram(name: "test", scope: !1, type: !6, spFlags: DISPFlagDefinition, unit: !0)
+  !6 = !DISubroutineType(types: !7)
+  !7 = !{null}
+  !8 = !DILocation(line: 4, scope: !5)
+...
+---
+name:            test
+alignment:       1
+exposesReturnsTwice: false
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       false
+noPhis:          false
+isSSA:           true
+noVRegs:         false
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: false
+hasEHScopes:     false
+hasEHFunclets:   false
+isOutlined:      false
+debugInstrRef:   true
+failsVerification: false
+tracksDebugUserValues: false
+registers:
+  - { id: 0, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 1, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 2, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 3, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 4, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 5, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 6, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 7, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 8, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 9, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 10, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 11, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 12, class: gr8, preferred-register: '', flags: [  ] }
+  - { id: 13, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 14, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 15, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 16, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 17, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 18, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 19, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 20, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 21, class: gr32, preferred-register: '', flags: [  ] }
+  - { id: 22, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 23, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 24, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 25, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 26, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 27, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 28, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 29, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 30, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 31, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 32, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 33, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 34, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 35, class: gr64, preferred-register: '', flags: [  ] }
+  - { id: 36, class: gr64, preferred-register: '', flags: [  ] }
+liveins:
+  - { reg: '$edi', virtual-reg: '%4' }
+  - { reg: '$rsi', virtual-reg: '%5' }
+  - { reg: '$rdx', virtual-reg: '%6' }
+  - { reg: '$rcx', virtual-reg: '%7' }
+  - { reg: '$r8', virtual-reg: '%8' }
+  - { reg: '$r9', virtual-reg: '%9' }
+frameInfo:
+  isFrameAddressTaken: false
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       0
+  offsetAdjustment: 0
+  maxAlignment:    8
+  adjustsStack:    true
+  hasCalls:        true
+  framePointerPolicy: none
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 4294967295
+  cvBytesOfCalleeSavedRegisters: 0
+  hasOpaqueSPAdjustment: false
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: false
+  localFrameSize:  0
+fixedStack:
+  - { id: 0, type: default, offset: 0, size: 8, alignment: 16, stack-id: default,
+      isImmutable: true, isAliased: false, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+stack:           []
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.2(0x40000000)
+    liveins: $edi, $rsi, $rdx, $rcx, $r8, $r9
+
+    %9:gr64 = COPY $r9
+    %8:gr64 = COPY $r8
+    %7:gr64 = COPY $rcx
+    %6:gr64 = COPY $rdx
+    %5:gr64 = COPY $rsi
+    %4:gr32 = COPY $edi
+    %12:gr8 = COPY %4.sub_8bit
+    %11:gr64 = MOV32ri64 4
+    TEST8ri killed %12, 1, implicit-def $eflags
+    JCC_1 %bb.2, 4, implicit $eflags
+    JMP_1 %bb.1
+
+  bb.1.then:
+    successors: %bb.2(0x80000000)
+
+    %10:gr64 = MOV64rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %fixed-stack.0, align 16)
+    %13:gr64 = MOV32ri64 10
+
+  bb.2.else:
+    %0:gr64 = PHI %11, %bb.0, %13, %bb.1
+    %1:gr64 = PHI %5, %bb.0, %6, %bb.1
+    %2:gr64 = PHI %7, %bb.0, %8, %bb.1
+    %3:gr64 = PHI %9, %bb.0, %10, %bb.1
+    ADJCALLSTACKDOWN64 0, 0, 0, implicit-def dead $rsp, implicit-def dead $eflags, implicit-def dead $ssp, implicit $rsp, implicit $ssp
+    CALL64pcrel32 target-flags(x86-plt) @_Z3foov, csr_64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp, implicit-def $eax
+    ADJCALLSTACKUP64 0, 0, implicit-def dead $rsp, implicit-def dead $eflags, implicit-def dead $ssp, implicit $rsp, implicit $ssp
+    %14:gr32 = COPY $eax
+    %15:gr32 = MOV32rr %14
+    %16:gr64 = SUBREG_TO_REG killed %15, %subreg.sub_32bit
+    ADJCALLSTACKDOWN64 0, 0, 0, implicit-def dead $rsp, implicit-def dead $eflags, implicit-def dead $ssp, implicit $rsp, implicit $ssp
+    CALL64pcrel32 target-flags(x86-plt) @_Z3foov, csr_64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp, implicit-def $eax
+    ADJCALLSTACKUP64 0, 0, implicit-def dead $rsp, implicit-def dead $eflags, implicit-def dead $ssp, implicit $rsp, implicit $ssp
+    %17:gr32 = COPY $eax
+    %18:gr32 = MOV32rr %17
+    %19:gr64 = SUBREG_TO_REG killed %18, %subreg.sub_32bit
+    ADJCALLSTACKDOWN64 0, 0, 0, implicit-def dead $rsp, implicit-def dead $eflags, implicit-def dead $ssp, implicit $rsp, implicit $ssp
+    CALL64pcrel32 target-flags(x86-plt) @_Z3foov, csr_64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp, implicit-def $eax
+    ADJCALLSTACKUP64 0, 0, implicit-def dead $rsp, implicit-def dead $eflags, implicit-def dead $ssp, implicit $rsp, implicit $ssp
+    %20:gr32 = COPY $eax
+    %21:gr32 = MOV32rr %20
+    %22:gr64 = SUBREG_TO_REG killed %21, %subreg.sub_32bit
+    %23:gr64 = nuw nsw ADD64rr %0, %1, implicit-def dead $eflags, debug-instr-number 1
+    DBG_INSTR_REF !4, !DIExpression(DW_OP_LLVM_arg, 0), dbg-instr-ref(1, 0), debug-location !8
+    %24:gr64 = nuw nsw ADD64rr %16, killed %23, implicit-def dead $eflags
+    %34:gr64 = ADD64rr %22, %19, implicit-def dead $eflags
+    %26:gr64 = ADD64rr killed %34, killed %24, implicit-def dead $eflags
+    %27:gr64 = nuw nsw ADD64rr %2, %3, implicit-def dead $eflags, debug-instr-number 2
+    DBG_INSTR_REF !4, !DIExpression(DW_OP_LLVM_arg, 0), dbg-instr-ref(2, 0), debug-location !8
+    %28:gr64 = nuw nsw ADD64rr %26, killed %27, implicit-def dead $eflags
+    $rax = COPY %28
+    RET 0, $rax
+...

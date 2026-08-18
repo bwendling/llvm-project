@@ -14,6 +14,7 @@
 ///
 ///===---------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/LiveRangeShrink.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/iterator_range.h"
@@ -37,33 +38,6 @@ using namespace llvm;
 
 STATISTIC(NumInstrsHoistedToShrinkLiveRange,
           "Number of insructions hoisted to shrink live range.");
-
-namespace {
-
-class LiveRangeShrink : public MachineFunctionPass {
-public:
-  static char ID;
-
-  LiveRangeShrink() : MachineFunctionPass(ID) {}
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesCFG();
-    MachineFunctionPass::getAnalysisUsage(AU);
-  }
-
-  StringRef getPassName() const override { return "Live Range Shrink"; }
-
-  bool runOnMachineFunction(MachineFunction &MF) override;
-};
-
-} // end anonymous namespace
-
-char LiveRangeShrink::ID = 0;
-
-char &llvm::LiveRangeShrinkID = LiveRangeShrink::ID;
-
-INITIALIZE_PASS(LiveRangeShrink, "lrshrink", "Live Range Shrink Pass", false,
-                false)
 
 using InstOrderMap = DenseMap<MachineInstr *, unsigned>;
 
@@ -114,10 +88,7 @@ static void BuildInstOrderMap(MachineBasicBlock::iterator Start,
   }
 }
 
-bool LiveRangeShrink::runOnMachineFunction(MachineFunction &MF) {
-  if (skipFunction(MF.getFunction()))
-    return false;
-
+static bool shrinkLiveRange(MachineFunction &MF) {
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
 
@@ -129,6 +100,7 @@ bool LiveRangeShrink::runOnMachineFunction(MachineFunction &MF) {
   // make sure all its defs (including dead def) will not cross its
   // last use when moving up.
   DenseMap<Register, std::pair<unsigned, MachineInstr *>> UseMap;
+  bool Changed = false;
 
   for (MachineBasicBlock &MBB : MF) {
     if (MBB.empty())
@@ -255,8 +227,50 @@ bool LiveRangeShrink::runOnMachineFunction(MachineFunction &MF) {
                ++EndIter)
             IOM[&*EndIter] = NewOrder;
         MBB.splice(I, &MBB, MI.getIterator(), EndIter);
+        Changed = true;
       }
     }
   }
-  return false;
+  return Changed;
+}
+
+namespace {
+class LiveRangeShrinkLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  LiveRangeShrinkLegacy() : MachineFunctionPass(ID) {}
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  StringRef getPassName() const override { return "Live Range Shrink"; }
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    if (skipFunction(MF.getFunction()))
+      return false;
+    return shrinkLiveRange(MF);
+  }
+};
+} // end anonymous namespace
+
+char LiveRangeShrinkLegacy::ID = 0;
+
+char &llvm::LiveRangeShrinkID = LiveRangeShrinkLegacy::ID;
+
+INITIALIZE_PASS(LiveRangeShrinkLegacy, "lrshrink", "Live Range Shrink Pass",
+                false, false)
+
+PreservedAnalyses
+LiveRangeShrinkPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  if (!shrinkLiveRange(MF))
+    return PreservedAnalyses::all();
+
+  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
