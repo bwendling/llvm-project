@@ -230,8 +230,7 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) const {
   if (!TT.isOSDarwin() &&
       (!TT.isOSWindows() ||
        MAI.getExceptionHandlingType() == ExceptionHandling::DwarfCFI)) {
-    // TODO(boomanaiden154): Add CFInstrInserterPass here when it has been
-    // ported.
+    addMachineFunctionPass(CFIInstrInserterPass(), PMW);
   }
 
   if (TT.isOSWindows()) {

@@ -27,6 +27,7 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCDwarf.h"
+#include "llvm/CodeGen/CFIInstrInserter.h"
 using namespace llvm;
 
 static cl::opt<bool> VerifyCFI("verify-cfiinstrs",
@@ -35,18 +36,9 @@ static cl::opt<bool> VerifyCFI("verify-cfiinstrs",
     cl::Hidden);
 
 namespace {
-class CFIInstrInserter : public MachineFunctionPass {
+class CFIInstrInserter {
  public:
-  static char ID;
-
-  CFIInstrInserter() : MachineFunctionPass(ID) {}
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesAll();
-    MachineFunctionPass::getAnalysisUsage(AU);
-  }
-
-  bool runOnMachineFunction(MachineFunction &MF) override {
+  bool run(MachineFunction &MF) {
     if (!MF.needsFrameMoves())
       return false;
 
@@ -195,13 +187,31 @@ private:
   /// outgoing offset and register of the MBB.
   unsigned verify(MachineFunction &MF);
 };
+
+class CFIInstrInserterLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  CFIInstrInserterLegacy() : MachineFunctionPass(ID) {}
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesAll();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    return CFIInstrInserter().run(MF);
+  }
+};
 }  // namespace
 
-char CFIInstrInserter::ID = 0;
-INITIALIZE_PASS(CFIInstrInserter, "cfi-instr-inserter",
+char CFIInstrInserterLegacy::ID = 0;
+INITIALIZE_PASS(CFIInstrInserterLegacy, "cfi-instr-inserter",
                 "Check CFA info and insert CFI instructions if needed", false,
                 false)
-FunctionPass *llvm::createCFIInstrInserter() { return new CFIInstrInserter(); }
+FunctionPass *llvm::createCFIInstrInserter() {
+  return new CFIInstrInserterLegacy();
+}
 
 void CFIInstrInserter::calculateCFAInfo(MachineFunction &MF) {
   const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
@@ -546,4 +556,13 @@ unsigned CFIInstrInserter::verify(MachineFunction &MF) {
     }
   }
   return ErrorNum;
+}
+
+PreservedAnalyses
+CFIInstrInserterPass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  if (!CFIInstrInserter().run(MF))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses();
 }

@@ -8,14 +8,14 @@
   source_filename = "llvm/test/CodeGen/X86/cfguard-checks.ll"
   target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
   target triple = "x86_64-pc-windows-msvc"
-
+  
   %struct._SETJMP_FLOAT128 = type { [2 x i64] }
-
+  
   @buf1 = internal global [16 x %struct._SETJMP_FLOAT128] zeroinitializer, align 16
   @__guard_dispatch_icall_fptr = external dso_local global ptr
-
+  
   declare i32 @target_func()
-
+  
   define i32 @func_cf_setjmp() {
     %1 = alloca i32, align 4
     %2 = alloca i32, align 4
@@ -29,20 +29,20 @@
     %7 = load i32, ptr %2, align 4
     ret i32 %7
   }
-
+  
   ; Function Attrs: returns_twice
   declare dso_local i32 @_setjmp(ptr, ptr) #1
-
+  
   ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(none)
   declare ptr @llvm.frameaddress.p0(i32 immarg) #2
-
+  
   attributes #0 = { noinline optnone }
   attributes #1 = { returns_twice }
   attributes #2 = { nocallback nofree nosync nounwind willreturn memory(none) }
   attributes #3 = { "guard_nocf" }
-
+  
   !llvm.module.flags = !{!0}
-
+  
   !0 = !{i32 2, !"cfguard", i32 2}
 ...
 ---
@@ -92,25 +92,25 @@ frameInfo:
   isCalleeSavedInfoValid: true
   localFrameSize:  0
 fixedStack:
-  - { id: 0, type: spill-slot, offset: -32, size: 8, alignment: 16, stack-id: default,
-      callee-saved-register: '$rdi', callee-saved-restored: true, debug-info-variable: '',
+  - { id: 0, type: spill-slot, offset: -32, size: 8, alignment: 16, stack-id: default, 
+      callee-saved-register: '$rdi', callee-saved-restored: true, debug-info-variable: '', 
       debug-info-expression: '', debug-info-location: '' }
-  - { id: 1, type: spill-slot, offset: -24, size: 8, alignment: 8, stack-id: default,
-      callee-saved-register: '$rsi', callee-saved-restored: true, debug-info-variable: '',
+  - { id: 1, type: spill-slot, offset: -24, size: 8, alignment: 8, stack-id: default, 
+      callee-saved-register: '$rsi', callee-saved-restored: true, debug-info-variable: '', 
       debug-info-expression: '', debug-info-location: '' }
-  - { id: 2, type: spill-slot, offset: -16, size: 8, alignment: 16, stack-id: default,
-      callee-saved-register: '', callee-saved-restored: true, debug-info-variable: '',
+  - { id: 2, type: spill-slot, offset: -16, size: 8, alignment: 16, stack-id: default, 
+      callee-saved-register: '', callee-saved-restored: true, debug-info-variable: '', 
       debug-info-expression: '', debug-info-location: '' }
-  - { id: 3, type: default, offset: 0, size: 8, alignment: 16, stack-id: default,
-      isImmutable: false, isAliased: false, callee-saved-register: '',
-      callee-saved-restored: true, debug-info-variable: '', debug-info-expression: '',
+  - { id: 3, type: default, offset: 0, size: 8, alignment: 16, stack-id: default, 
+      isImmutable: false, isAliased: false, callee-saved-register: '', 
+      callee-saved-restored: true, debug-info-variable: '', debug-info-expression: '', 
       debug-info-location: '' }
 stack:
-  - { id: 0, name: '', type: default, offset: -40, size: 4, alignment: 4,
-      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+  - { id: 0, name: '', type: default, offset: -40, size: 4, alignment: 4, 
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true, 
       debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
-  - { id: 1, name: '', type: default, offset: -36, size: 4, alignment: 4,
-      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+  - { id: 1, name: '', type: default, offset: -36, size: 4, alignment: 4, 
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true, 
       debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
 entry_values:    []
 callSites:       []
@@ -121,7 +121,7 @@ machineFunctionInfo:
 body:             |
   bb.0 (%ir-block.0):
     liveins: $rsi, $rdi
-
+  
     frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 52
     frame-setup PUSH64r killed $rsi, implicit-def $rsp, implicit $rsp
