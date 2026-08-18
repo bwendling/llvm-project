@@ -18,6 +18,9 @@
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MachineCombiner.h"
+#include "llvm/CodeGen/MachineFunctionAnalysis.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/MachineSizeOpts.h"
@@ -62,7 +65,7 @@ static cl::opt<bool> VerifyPatternOrder(
 #endif
 
 namespace {
-class MachineCombiner : public MachineFunctionPass {
+class MachineCombiner {
   const TargetSubtargetInfo *STI = nullptr;
   const TargetInstrInfo *TII = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
@@ -78,11 +81,10 @@ class MachineCombiner : public MachineFunctionPass {
   TargetSchedModel TSchedModel;
 
 public:
-  static char ID;
-  MachineCombiner() : MachineFunctionPass(ID) {}
-  void getAnalysisUsage(AnalysisUsage &AU) const override;
-  bool runOnMachineFunction(MachineFunction &MF) override;
-  StringRef getPassName() const override { return "Machine InstCombiner"; }
+  MachineCombiner() = default;
+  bool run(MachineFunction &MF, MachineLoopInfo *MLI,
+           MachineTraceMetrics *Traces, ProfileSummaryInfo *PSI,
+           MachineBlockFrequencyInfo *MBFI);
 
 private:
   bool combineInstructions(MachineBasicBlock *);
@@ -118,19 +120,28 @@ private:
 
   CombinerObjective getCombinerObjective(unsigned Pattern);
 };
+
+class MachineCombinerLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+  MachineCombinerLegacy() : MachineFunctionPass(ID) {}
+  void getAnalysisUsage(AnalysisUsage &AU) const override;
+  bool runOnMachineFunction(MachineFunction &MF) override;
+  StringRef getPassName() const override { return "Machine InstCombiner"; }
+};
 }
 
-char MachineCombiner::ID = 0;
-char &llvm::MachineCombinerID = MachineCombiner::ID;
+char MachineCombinerLegacy::ID = 0;
+char &llvm::MachineCombinerID = MachineCombinerLegacy::ID;
 
-INITIALIZE_PASS_BEGIN(MachineCombiner, DEBUG_TYPE,
+INITIALIZE_PASS_BEGIN(MachineCombinerLegacy, DEBUG_TYPE,
                       "Machine InstCombiner", false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineTraceMetricsWrapperPass)
-INITIALIZE_PASS_END(MachineCombiner, DEBUG_TYPE, "Machine InstCombiner",
+INITIALIZE_PASS_END(MachineCombinerLegacy, DEBUG_TYPE, "Machine InstCombiner",
                     false, false)
 
-void MachineCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
+void MachineCombinerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesCFG();
   AU.addPreserved<MachineDominatorTreeWrapperPass>();
   AU.addRequired<MachineLoopInfoWrapperPass>();
@@ -694,23 +705,23 @@ bool MachineCombiner::combineInstructions(MachineBasicBlock *MBB) {
   return Changed;
 }
 
-bool MachineCombiner::runOnMachineFunction(MachineFunction &MF) {
+bool MachineCombiner::run(MachineFunction &MF, MachineLoopInfo *MLI,
+                          MachineTraceMetrics *Traces, ProfileSummaryInfo *PSI,
+                          MachineBlockFrequencyInfo *MBFI) {
   STI = &MF.getSubtarget();
   TII = STI->getInstrInfo();
   TRI = STI->getRegisterInfo();
   SchedModel = STI->getSchedModel();
   TSchedModel.init(STI);
   MRI = &MF.getRegInfo();
-  MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
-  Traces = &getAnalysis<MachineTraceMetricsWrapperPass>().getMTM();
-  PSI = &getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI();
-  MBFI = (PSI && PSI->hasProfileSummary()) ?
-         &getAnalysis<LazyMachineBlockFrequencyInfoPass>().getBFI() :
-         nullptr;
+  this->MLI = MLI;
+  this->Traces = Traces;
+  this->PSI = PSI;
+  this->MBFI = MBFI;
   TraceEnsemble = nullptr;
   RegClassInfo.runOnMachineFunction(MF);
 
-  LLVM_DEBUG(dbgs() << getPassName() << ": " << MF.getName() << '\n');
+  LLVM_DEBUG(dbgs() << "Machine InstCombiner: " << MF.getName() << '\n');
   if (!TII->useMachineCombiner()) {
     LLVM_DEBUG(
         dbgs()
@@ -725,4 +736,36 @@ bool MachineCombiner::runOnMachineFunction(MachineFunction &MF) {
     Changed |= combineInstructions(&MBB);
 
   return Changed;
+}
+
+bool MachineCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
+  auto *MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  auto *Traces = &getAnalysis<MachineTraceMetricsWrapperPass>().getMTM();
+  auto *PSI = &getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI();
+  auto *MBFI = (PSI && PSI->hasProfileSummary())
+                   ? &getAnalysis<LazyMachineBlockFrequencyInfoPass>().getBFI()
+                   : nullptr;
+  return MachineCombiner().run(MF, MLI, Traces, PSI, MBFI);
+}
+
+PreservedAnalyses
+MachineCombinerPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  auto &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
+  auto &Traces = MFAM.getResult<MachineTraceMetricsAnalysis>(MF);
+  auto *PSI = MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+                  .getCachedResult<ProfileSummaryAnalysis>(
+                      *MF.getFunction().getParent());
+  auto *MBFI = (PSI && PSI->hasProfileSummary())
+                   ? &MFAM.getResult<MachineBlockFrequencyAnalysis>(MF)
+                   : nullptr;
+  if (!MachineCombiner().run(MF, &MLI, &Traces, PSI, MBFI))
+    return PreservedAnalyses::all();
+
+  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<MachineLoopAnalysis>();
+  PA.preserve<MachineTraceMetricsAnalysis>();
+  return PA;
 }
