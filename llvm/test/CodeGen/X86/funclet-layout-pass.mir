@@ -1,0 +1,517 @@
+# RUN: llc -run-pass=funclet-layout -mtriple=x86_64-pc-windows-msvc -o - %s | FileCheck %s
+# RUN: llc -passes=funclet-layout -mtriple=x86_64-pc-windows-msvc -o - %s | FileCheck %s
+# CHECK-LABEL: name: test1
+# CHECK: hasEHFunclets: true
+--- |
+  ; ModuleID = 'llvm/test/CodeGen/X86/funclet-layout.ll'
+  source_filename = "llvm/test/CodeGen/X86/funclet-layout.ll"
+  target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+  target triple = "x86_64-pc-windows-msvc"
+
+  %rtti.TypeDescriptor2 = type { ptr, ptr, [3 x i8] }
+
+  @"\01??_7type_info@@6B@" = external constant ptr
+  @"\01??_R0H@8" = internal global %rtti.TypeDescriptor2 { ptr @"\01??_7type_info@@6B@", ptr null, [3 x i8] c".H\00" }
+
+  ; Function Attrs: cold noreturn nounwind memory(inaccessiblemem: write)
+  declare void @llvm.trap() #0
+
+  define void @test1(i1 %B) personality ptr @__CxxFrameHandler3 {
+  entry:
+    invoke void @g()
+            to label %unreachable unwind label %catch.dispatch
+
+  catch.dispatch:                                   ; preds = %entry
+    %cs1 = catchswitch within none [label %catch] unwind to caller
+
+  catch:                                            ; preds = %catch.dispatch
+    %cp = catchpad within %cs1 [ptr null, i32 64, ptr null]
+    br label %catch.loop
+
+  catch.loop:                                       ; preds = %catch.loop, %catch
+    br i1 %B, label %catchret, label %catch.loop
+
+  catchret:                                         ; preds = %catch.loop
+    catchret from %cp to label %try.cont
+
+  try.cont:                                         ; preds = %catchret
+    ret void
+
+  unreachable:                                      ; preds = %entry
+    call void @llvm.trap()
+    unreachable
+  }
+
+  declare void @g()
+
+  define i32 @test2(i1 %B) personality ptr @__CxxFrameHandler3 {
+  entry:
+    invoke void @_CxxThrowException(ptr null, ptr null)
+            to label %unreachable.for.entry unwind label %catch.dispatch
+
+  catch.dispatch:                                   ; preds = %entry
+    %cs1 = catchswitch within none [label %catch] unwind to caller
+
+  catch:                                            ; preds = %catch.dispatch
+    %0 = catchpad within %cs1 [ptr null, i32 64, ptr null]
+    invoke void @_CxxThrowException(ptr null, ptr null) [ "funclet"(token %0) ]
+            to label %unreachable unwind label %catch.dispatch.1
+
+  catch.dispatch.1:                                 ; preds = %catch
+    %cs2 = catchswitch within %0 [label %catch.3] unwind to caller
+
+  catch.3:                                          ; preds = %catch.dispatch.1
+    %1 = catchpad within %cs2 [ptr null, i32 64, ptr null]
+    catchret from %1 to label %try.cont
+
+  try.cont:                                         ; preds = %catch.3
+    catchret from %0 to label %try.cont.5
+
+  try.cont.5:                                       ; preds = %try.cont
+    ret i32 0
+
+  unreachable:                                      ; preds = %catch
+    call void @llvm.trap()
+    unreachable
+
+  unreachable.for.entry:                            ; preds = %entry
+    call void @llvm.trap()
+    unreachable
+  }
+
+  define void @test3(i1 %V) personality ptr @__CxxFrameHandler3 {
+  entry:
+    invoke void @g()
+            to label %try.cont unwind label %catch.dispatch
+
+  catch.dispatch:                                   ; preds = %entry
+    %cs1 = catchswitch within none [label %catch.2] unwind label %catch.dispatch.1
+
+  catch.2:                                          ; preds = %catch.dispatch
+    %0 = catchpad within %cs1 [ptr @"\01??_R0H@8", i32 0, ptr null]
+    tail call void @exit(i32 0) [ "funclet"(token %0) ]
+    unreachable
+
+  catch.dispatch.1:                                 ; preds = %catch.dispatch
+    %cs2 = catchswitch within none [label %catch] unwind to caller
+
+  catch:                                            ; preds = %catch.dispatch.1
+    %1 = catchpad within %cs2 [ptr null, i32 64, ptr null]
+    tail call void @exit(i32 0) [ "funclet"(token %1) ]
+    unreachable
+
+  try.cont:                                         ; preds = %entry
+    br i1 %V, label %exit_one, label %exit_two
+
+  exit_one:                                         ; preds = %try.cont
+    tail call void @g()
+    call void @llvm.trap()
+    unreachable
+
+  exit_two:                                         ; preds = %try.cont
+    tail call void @g()
+    call void @llvm.trap()
+    unreachable
+  }
+
+  ; Function Attrs: noreturn nounwind
+  declare void @exit(i32) #1
+
+  declare void @_CxxThrowException(ptr, ptr)
+
+  declare i32 @__CxxFrameHandler3(...)
+
+  attributes #0 = { cold noreturn nounwind memory(inaccessiblemem: write) }
+  attributes #1 = { noreturn nounwind }
+...
+---
+name:            test1
+alignment:       1
+exposesReturnsTwice: false
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       true
+noPhis:          true
+isSSA:           false
+noVRegs:         true
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: true
+hasEHScopes:     true
+hasEHFunclets:   true
+isOutlined:      false
+debugInstrRef:   true
+failsVerification: false
+tracksDebugUserValues: true
+registers:       []
+liveins:
+  - { reg: '$cl', virtual-reg: '' }
+frameInfo:
+  isFrameAddressTaken: false
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       56
+  offsetAdjustment: -56
+  maxAlignment:    8
+  adjustsStack:    true
+  hasCalls:        true
+  framePointerPolicy: none
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 32
+  cvBytesOfCalleeSavedRegisters: 0
+  hasOpaqueSPAdjustment: true
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: true
+  localFrameSize:  0
+fixedStack:
+  - { id: 0, type: default, offset: -24, size: 8, alignment: 8, stack-id: default,
+      isImmutable: false, isAliased: false, callee-saved-register: '',
+      callee-saved-restored: true, debug-info-variable: '', debug-info-expression: '',
+      debug-info-location: '' }
+  - { id: 1, type: spill-slot, offset: -16, size: 8, alignment: 16, stack-id: default,
+      callee-saved-register: '', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+stack:
+  - { id: 0, name: '', type: spill-slot, offset: -25, size: 1, alignment: 1,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.2(0x40000000)
+    liveins: $cl
+
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    $rsp = frame-setup SUB64ri32 $rsp, 48, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 48
+    $rbp = LEA64r $rsp, 1, $noreg, 48, $noreg
+    frame-setup SEH_SetFrame 52, 48
+    frame-setup SEH_EndPrologue
+    MOV64mi32 $rbp, 1, $noreg, -8, $noreg, -2 :: (store (s64) into %fixed-stack.0)
+    MOV8mr $rbp, 1, $noreg, -9, $noreg, $cl :: (store (s8) into %stack.0)
+    EH_LABEL <mcsymbol .Ltmp0>
+    CALL64pcrel32 @g, csr_win64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp
+    EH_LABEL <mcsymbol .Ltmp0>
+
+  bb.1.unreachable:
+    successors:
+
+    TRAP
+
+  bb.2.catch (landing-pad, ehfunclet-entry, ehscope-entry):
+    successors: %bb.3(0x80000000)
+    liveins: $rdx
+
+    frame-setup MOV64mr killed $rsp, 1, $noreg, 16, $noreg, $rdx
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    $rsp = frame-setup SUB64ri32 $rsp, 32, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 32
+    $rbp = LEA64r $rdx, 1, $noreg, 48, $noreg
+    frame-setup SEH_EndPrologue
+    $eax = MOVZX32rm8 $rbp, 1, $noreg, -9, $noreg :: (load (s8) from %stack.0)
+
+  bb.3.catch.loop (align 16):
+    successors: %bb.4(0x04000000), %bb.3(0x7c000000)
+    liveins: $al
+
+    TEST8ri renamable $al, 1, implicit-def $eflags
+    JCC_1 %bb.3, 4, implicit killed $eflags
+
+  bb.4.catchret:
+    successors: %bb.5(0x80000000)
+
+    $rax = LEA64r $rip, 0, $noreg, %bb.5, $noreg
+    SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 32, implicit-def dead $eflags
+    $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    SEH_EndEpilogue
+    CATCHRET %bb.5, %bb.0
+
+  bb.5.try.cont (machine-block-address-taken):
+    SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 48, implicit-def dead $eflags
+    $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    SEH_EndEpilogue
+    RET64
+...
+---
+name:            test2
+alignment:       1
+exposesReturnsTwice: false
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       true
+noPhis:          true
+isSSA:           false
+noVRegs:         true
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: true
+hasEHScopes:     true
+hasEHFunclets:   true
+isOutlined:      false
+debugInstrRef:   true
+failsVerification: false
+tracksDebugUserValues: true
+registers:       []
+liveins:         []
+frameInfo:
+  isFrameAddressTaken: false
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       56
+  offsetAdjustment: -56
+  maxAlignment:    8
+  adjustsStack:    true
+  hasCalls:        true
+  framePointerPolicy: none
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 32
+  cvBytesOfCalleeSavedRegisters: 0
+  hasOpaqueSPAdjustment: true
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: true
+  localFrameSize:  0
+fixedStack:
+  - { id: 0, type: default, offset: -24, size: 8, alignment: 8, stack-id: default,
+      isImmutable: false, isAliased: false, callee-saved-register: '',
+      callee-saved-restored: true, debug-info-variable: '', debug-info-expression: '',
+      debug-info-location: '' }
+  - { id: 1, type: spill-slot, offset: -16, size: 8, alignment: 16, stack-id: default,
+      callee-saved-register: '', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+stack:           []
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.5(0x40000000)
+
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    $rsp = frame-setup SUB64ri32 $rsp, 48, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 48
+    $rbp = LEA64r $rsp, 1, $noreg, 48, $noreg
+    frame-setup SEH_SetFrame 52, 48
+    frame-setup SEH_EndPrologue
+    MOV64mi32 $rbp, 1, $noreg, -8, $noreg, -2 :: (store (s64) into %fixed-stack.0)
+    EH_LABEL <mcsymbol .Ltmp0>
+    dead $ecx = XOR32rr undef $ecx, undef $ecx, implicit-def dead $eflags, implicit-def $rcx
+    dead $edx = XOR32rr undef $edx, undef $edx, implicit-def dead $eflags, implicit-def $rdx
+    CALL64pcrel32 @_CxxThrowException, csr_win64, implicit $rsp, implicit $ssp, implicit killed $rcx, implicit killed $rdx, implicit-def $rsp, implicit-def $ssp
+    EH_LABEL <mcsymbol .Ltmp0>
+
+  bb.1.unreachable.for.entry:
+    successors:
+
+    TRAP
+
+  bb.5.catch (landing-pad, ehfunclet-entry, ehscope-entry):
+    successors: %bb.6(0x40000000), %bb.2(0x40000000)
+    liveins: $rdx
+
+    frame-setup MOV64mr killed $rsp, 1, $noreg, 16, $noreg, $rdx
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    $rsp = frame-setup SUB64ri32 $rsp, 32, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 32
+    $rbp = LEA64r $rdx, 1, $noreg, 48, $noreg
+    frame-setup SEH_EndPrologue
+    EH_LABEL <mcsymbol .Ltmp0>
+    dead $ecx = XOR32rr undef $ecx, undef $ecx, implicit-def dead $eflags, implicit-def $rcx
+    dead $edx = XOR32rr undef $edx, undef $edx, implicit-def dead $eflags, implicit-def $rdx
+    CALL64pcrel32 @_CxxThrowException, csr_win64, implicit $rsp, implicit $ssp, implicit killed $rcx, implicit killed $rdx, implicit-def $rsp, implicit-def $ssp
+    EH_LABEL <mcsymbol .Ltmp0>
+
+  bb.6.unreachable:
+    successors:
+
+    TRAP
+
+  bb.2.catch.3 (landing-pad, ehfunclet-entry, ehscope-entry):
+    successors: %bb.3(0x80000000)
+    liveins: $rdx
+
+    frame-setup MOV64mr killed $rsp, 1, $noreg, 16, $noreg, $rdx
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    $rsp = frame-setup SUB64ri32 $rsp, 32, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 32
+    $rbp = LEA64r $rdx, 1, $noreg, 48, $noreg
+    frame-setup SEH_EndPrologue
+    $rax = LEA64r $rip, 0, $noreg, %bb.3, $noreg
+    SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 32, implicit-def dead $eflags
+    $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    SEH_EndEpilogue
+    CATCHRET %bb.3, %bb.5
+
+  bb.3.try.cont (machine-block-address-taken):
+    successors: %bb.4(0x80000000)
+
+    $rax = LEA64r $rip, 0, $noreg, %bb.4, $noreg
+    SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 32, implicit-def dead $eflags
+    $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    SEH_EndEpilogue
+    CATCHRET %bb.4, %bb.0
+
+  bb.4.try.cont.5 (machine-block-address-taken):
+    $eax = XOR32rr undef $eax, undef $eax, implicit-def dead $eflags
+    SEH_BeginEpilogue
+    $rsp = frame-destroy ADD64ri32 $rsp, 48, implicit-def dead $eflags
+    $rbp = frame-destroy POP64r implicit-def $rsp, implicit $rsp
+    SEH_EndEpilogue
+    RET64 killed $eax
+...
+---
+name:            test3
+alignment:       1
+exposesReturnsTwice: false
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       true
+noPhis:          true
+isSSA:           false
+noVRegs:         true
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: false
+hasEHScopes:     true
+hasEHFunclets:   true
+isOutlined:      false
+debugInstrRef:   true
+failsVerification: false
+tracksDebugUserValues: true
+registers:       []
+liveins:
+  - { reg: '$cl', virtual-reg: '' }
+frameInfo:
+  isFrameAddressTaken: false
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       56
+  offsetAdjustment: -56
+  maxAlignment:    8
+  adjustsStack:    true
+  hasCalls:        true
+  framePointerPolicy: none
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 32
+  cvBytesOfCalleeSavedRegisters: 8
+  hasOpaqueSPAdjustment: true
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: true
+  localFrameSize:  0
+fixedStack:
+  - { id: 0, type: default, offset: -32, size: 8, alignment: 16, stack-id: default,
+      isImmutable: false, isAliased: false, callee-saved-register: '',
+      callee-saved-restored: true, debug-info-variable: '', debug-info-expression: '',
+      debug-info-location: '' }
+  - { id: 1, type: spill-slot, offset: -24, size: 8, alignment: 8, stack-id: default,
+      callee-saved-register: '$rbx', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+  - { id: 2, type: spill-slot, offset: -16, size: 8, alignment: 16, stack-id: default,
+      callee-saved-register: '', callee-saved-restored: true, debug-info-variable: '',
+      debug-info-expression: '', debug-info-location: '' }
+stack:           []
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x33333333), %bb.2(0x33333333), %bb.3(0x1999999a)
+    liveins: $cl, $rbx
+
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    frame-setup PUSH64r killed $rbx, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 53
+    $rsp = frame-setup SUB64ri32 $rsp, 40, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 40
+    $rbp = LEA64r $rsp, 1, $noreg, 32, $noreg
+    frame-setup SEH_SetFrame 52, 32
+    frame-setup SEH_EndPrologue
+    MOV64mi32 $rbp, 1, $noreg, 0, $noreg, -2 :: (store (s64) into %fixed-stack.0, align 16)
+    $bl = MOV8rr $cl
+    EH_LABEL <mcsymbol .Ltmp0>
+    CALL64pcrel32 @g, csr_win64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp
+    EH_LABEL <mcsymbol .Ltmp0>
+
+  bb.1.try.cont:
+    successors:
+    liveins: $bl
+
+    TEST8ri killed renamable $bl, 1, implicit-def $eflags
+    CALL64pcrel32 @g, csr_win64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp
+    TRAP
+
+  bb.3.catch (landing-pad, ehfunclet-entry, ehscope-entry):
+    successors:
+    liveins: $rbx, $rdx
+
+    frame-setup MOV64mr killed $rsp, 1, $noreg, 16, $noreg, $rdx
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    frame-setup PUSH64r killed $rbx, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 53
+    $rsp = frame-setup SUB64ri32 $rsp, 40, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 40
+    $rbp = LEA64r $rdx, 1, $noreg, 32, $noreg
+    frame-setup SEH_EndPrologue
+    $ecx = XOR32rr undef $ecx, undef $ecx, implicit-def dead $eflags
+    CALL64pcrel32 @exit, csr_win64, implicit $rsp, implicit $ssp, implicit $ecx, implicit-def $rsp, implicit-def $ssp
+
+  bb.2.catch.2 (landing-pad, ehfunclet-entry, ehscope-entry):
+    liveins: $rbx, $rdx
+
+    frame-setup MOV64mr killed $rsp, 1, $noreg, 16, $noreg, $rdx
+    frame-setup PUSH64r killed $rbp, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 52
+    frame-setup PUSH64r killed $rbx, implicit-def $rsp, implicit $rsp
+    frame-setup SEH_PushReg 53
+    $rsp = frame-setup SUB64ri32 $rsp, 40, implicit-def dead $eflags
+    frame-setup SEH_StackAlloc 40
+    $rbp = LEA64r $rdx, 1, $noreg, 32, $noreg
+    frame-setup SEH_EndPrologue
+    $ecx = XOR32rr undef $ecx, undef $ecx, implicit-def dead $eflags
+    CALL64pcrel32 @exit, csr_win64, implicit $rsp, implicit $ssp, implicit $ecx, implicit-def $rsp, implicit-def $ssp
+...
